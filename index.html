@@ -1,0 +1,200 @@
+<!--
+  道路問題共同調査 ― 撮影地点記録ページ
+  端末GPSで現在地を取得し、緯度・経度を入れた状態でフォームを開きます。
+
+  ◆ 設定（1か所だけ）◆
+  1. Googleフォームに「緯度」「経度」の記述式設問を追加する。
+  2. フォーム右上 ⋮ →「事前入力済みの回答を取得」を開く。
+  3. 「緯度」欄に __LAT__ 、「経度」欄に __LNG__ と入力 →「リンクを取得」→ URLをコピー。
+  4. 下の PREFILL_URL = "" の "" の中にそのURLを貼り付ける。
+  （HTTPSのウェブサーバ上に置いて開いてください。位置情報はhttpやfile://では取得できません。）
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16202c">
+<title>撮影地点を記録 ― 道路問題共同調査</title>
+
+<style>
+  :root{
+    --bg:#eef1f4; --card:#ffffff; --ink:#16202c; --muted:#5b6573; --line:#dde2e8;
+    --action:#1f5fd6; --action-press:#174aa6; --ok:#147a4b; --ok-soft:#e4f3ea;
+    --warn:#9a5a00; --warn-soft:#fbeedd; --err:#b3261e; --err-soft:#fbe9e7;
+    --num:#0d1722;
+    --r:16px; --pad:18px;
+    --mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    line-height:1.5; -webkit-text-size-adjust:100%;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));
+    display:flex; justify-content:center;
+  }
+  .wrap{width:100%; max-width:460px}
+
+  header{margin:6px 2px 18px}
+  .eyebrow{font-size:13px; letter-spacing:.14em; text-transform:none; color:var(--muted); font-weight:600}
+  h1{font-size:26px; line-height:1.2; margin:4px 0 0; letter-spacing:.01em}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+    padding:var(--pad); margin-bottom:14px}
+
+  .step{display:flex; align-items:center; gap:10px; margin:0 0 12px; font-weight:700; font-size:15px}
+  .num{flex:0 0 auto; width:26px; height:26px; border-radius:50%; background:var(--ink); color:#fff;
+    display:grid; place-items:center; font-size:14px; font-variant-numeric:tabular-nums}
+
+  button{font-family:inherit; font-size:17px; font-weight:700; width:100%; min-height:58px;
+    border:0; border-radius:14px; cursor:pointer; color:#fff; background:var(--action);
+    transition:transform .04s ease, background .15s ease}
+  button:active{transform:translateY(1px); background:var(--action-press)}
+  button:disabled{background:#c3cad3; color:#fff; cursor:default}
+  button:focus-visible{outline:3px solid #99b6ef; outline-offset:2px}
+  .ghost{background:transparent; color:var(--action); border:1.5px solid var(--line); min-height:50px; font-size:15px}
+  .ghost:active{background:#f1f4f8}
+  .row{display:flex; gap:10px}
+  .row > *{flex:1}
+
+  .readout{display:grid; grid-template-columns:auto 1fr; gap:6px 14px; align-items:baseline; margin-top:4px}
+  .readout dt{color:var(--muted); font-size:13px; font-weight:600}
+  .readout dd{margin:0; font-family:var(--mono); font-size:30px; font-weight:600; color:var(--num);
+    letter-spacing:.01em; font-variant-numeric:tabular-nums; word-break:break-all}
+  .readout dd.small{font-size:17px}
+
+  .chip{display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:700;
+    padding:6px 11px; border-radius:999px; margin-top:14px}
+  .chip.ok{background:var(--ok-soft); color:var(--ok)}
+  .chip.warn{background:var(--warn-soft); color:var(--warn)}
+  .chip.err{background:var(--err-soft); color:var(--err)}
+  .chip.idle{background:#eceff3; color:var(--muted)}
+  .dot{width:9px; height:9px; border-radius:50%; background:currentColor; flex:0 0 auto}
+
+  .hint{color:var(--muted); font-size:13px; margin:14px 2px 0}
+  .hint b{color:var(--ink)}
+  .setup{background:var(--warn-soft); color:var(--warn); border:1px solid #f0d8b4;
+    border-radius:12px; padding:12px 14px; font-size:13px; margin-bottom:14px; display:none}
+  .spin{display:inline-block; width:14px; height:14px; border:2.5px solid currentColor;
+    border-right-color:transparent; border-radius:50%; animation:sp .7s linear infinite; vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){ .spin{animation:none} button{transition:none} }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">道路問題共同調査</div>
+    <h1>撮影地点を記録</h1>
+  </header>
+
+  <div class="setup" id="setup">
+    フォームのリンクが未設定です。このページのソース内 <b>PREFILL_URL</b> に、プリフィルリンクを貼り付けてください（座標の取得とコピーは設定なしでも使えます）。
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">1</span>立っている場所で現在地を取得</div>
+    <button id="getBtn">現在地を取得</button>
+    <div class="chip idle" id="status"><span class="dot"></span><span id="statusText">未取得</span></div>
+
+    <dl class="readout" style="margin-top:16px">
+      <dt>緯度</dt><dd id="lat">—</dd>
+      <dt>経度</dt><dd id="lng">—</dd>
+      <dt>精度</dt><dd id="acc" class="small">—</dd>
+    </dl>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">2</span>座標を入れてフォームを開く</div>
+    <button id="openBtn" disabled>フォームを開く</button>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="copyBtn" disabled>座標をコピー</button>
+      <button class="ghost" id="againBtn" disabled>取り直す</button>
+    </div>
+    <p class="hint">フォームが開いたら、写真と説明を入力して送信してください。緯度・経度は入力済みです。</p>
+  </div>
+
+  <p class="hint">
+    取得できない・精度が悪いとき：<b>端末の位置情報をON</b>、ブラウザに位置情報を<b>許可</b>、できるだけ<b>空の見える場所</b>で取り直してください。
+  </p>
+</div>
+
+<script>
+  /* ===== 設定：プリフィルリンクをここに貼り付け（緯度=__LAT__ / 経度=__LNG__ で取得したもの）===== */
+  const PREFILL_URL = "";
+  /* ============================================================================== */
+
+  const $ = id => document.getElementById(id);
+  const state = { lat:null, lng:null };
+
+  if (!PREFILL_URL) $("setup").style.display = "block";
+
+  function setStatus(kind, text, spinning){
+    const s = $("status");
+    s.className = "chip " + kind;
+    $("statusText").innerHTML = (spinning ? '<span class="spin"></span> ' : '') + text;
+  }
+
+  function lockResult(unlocked){
+    $("openBtn").disabled = !unlocked || !PREFILL_URL;
+    $("copyBtn").disabled = !unlocked;
+    $("againBtn").disabled = !unlocked;
+  }
+
+  function getLocation(){
+    if (!("geolocation" in navigator)){
+      setStatus("err", "この端末では位置情報を取得できません");
+      return;
+    }
+    setStatus("idle", "取得中…", true);
+    $("getBtn").disabled = true;
+    navigator.geolocation.getCurrentPosition(onSuccess, onError, {
+      enableHighAccuracy:true, timeout:15000, maximumAge:0
+    });
+  }
+
+  function onSuccess(pos){
+    const { latitude, longitude, accuracy } = pos.coords;
+    state.lat = latitude.toFixed(6);
+    state.lng = longitude.toFixed(6);
+    $("lat").textContent = state.lat;
+    $("lng").textContent = state.lng;
+    $("acc").textContent = "±" + Math.round(accuracy) + " m";
+    $("getBtn").disabled = false;
+    $("getBtn").textContent = "現在地を取り直す";
+    lockResult(true);
+    if (accuracy > 30)
+      setStatus("warn", "取得しました（精度が粗いので取り直し推奨）");
+    else
+      setStatus("ok", "取得しました");
+  }
+
+  function onError(err){
+    $("getBtn").disabled = false;
+    lockResult(false);
+    const msg = {
+      1:"位置情報が許可されていません。ブラウザの許可をONにしてください",
+      2:"現在地を特定できませんでした。空の見える場所で取り直してください",
+      3:"時間切れです。もう一度お試しください"
+    }[err.code] || "取得に失敗しました";
+    setStatus("err", msg);
+  }
+
+  function openForm(){
+    if (!state.lat || !PREFILL_URL) return;
+    const url = PREFILL_URL.replace("__LAT__", state.lat).replace("__LNG__", state.lng);
+    window.open(url, "_blank", "noopener");
+  }
+
+  async function copyCoords(){
+    if (!state.lat) return;
+    const text = state.lat + ", " + state.lng;
+    try { await navigator.clipboard.writeText(text); }
+    catch(e){ /* clipboard不可の環境 */ }
+    const b = $("copyBtn"); const old = b.textContent;
+    b.textContent = "コピーしました"; setTimeout(()=>{ b.textContent = old; }, 1400);
+  }
+
+  $("getBtn").addEventListener("click", getLocation);
+  $("againBtn").addEventListener("click", getLocation);
+  $("openBtn").addEventListener("click", openForm);
+  $("copyBtn").addEventListener("click", copyCoords);
+</script>
